@@ -2,8 +2,8 @@ package com.example.gacha.item.repository;
 
 import org.springframework.data.jpa.domain.Specification;
 
+import com.example.common.jpa.specification.SpecBuilder;
 import com.example.gacha.common.constant.Constants;
-import com.example.gacha.common.specification.SpecBuilder;
 import com.example.gacha.item.dto.ItemSearchRequest;
 import com.example.gacha.item.entity.Item;
 

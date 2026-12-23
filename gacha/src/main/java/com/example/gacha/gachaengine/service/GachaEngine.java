@@ -3,9 +3,7 @@ package com.example.gacha.gachaengine.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
@@ -36,7 +34,8 @@ import com.example.gacha.item.repository.ItemDao;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Gacha Engine: performs random pulls with pity system, guaranteed pulls, and soft pity.
+ * Gacha Engine: performs random pulls with pity system, guaranteed pulls, and
+ * soft pity.
  * 
  * Pity system:
  * - Hard pity at 90 pulls: guarantees a 5-star
@@ -50,7 +49,7 @@ import lombok.extern.slf4j.Slf4j;
 public class GachaEngine {
 
     private static final Random RANDOM = new Random();
-    
+
     // Pity constants
     private static final int HARD_PITY_5_STAR = 90;
     private static final int SOFT_PITY_5_STAR = 75;
@@ -165,7 +164,8 @@ public class GachaEngine {
         // Save updated profile and history
         profile = profileDao.save(profile);
 
-        PullHistory history = savePullHistory(profile, banner, selectedItem, selectedPoolItem, isFeatured, rarityToPull);
+        PullHistory history = savePullHistory(profile, banner, selectedItem, selectedPoolItem, isFeatured,
+                rarityToPull);
 
         // Update inventory
         updateInventory(profile.getUserCode(), selectedItem);
@@ -184,14 +184,14 @@ public class GachaEngine {
 
         // Soft pity: increased rate-up at 75+
         double roll = RANDOM.nextDouble() * 100;
-        
+
         if (profile.getSoftPityCounter() >= SOFT_PITY_5_STAR) {
             // In soft pity: much higher rate-up
             BannerRarityRate fiveStarRate = rates.stream()
                     .filter(r -> r.getRarity() == RARITY_5_STAR)
                     .findFirst()
                     .orElse(null);
-            
+
             if (fiveStarRate != null && roll < fiveStarRate.getRate().doubleValue() * 3) {
                 return RARITY_5_STAR;
             }
@@ -201,7 +201,7 @@ public class GachaEngine {
                     .filter(r -> r.getRarity() == RARITY_5_STAR)
                     .findFirst()
                     .orElse(null);
-            
+
             if (fiveStarRate != null && roll < fiveStarRate.getRate().doubleValue()) {
                 return RARITY_5_STAR;
             }
@@ -317,7 +317,7 @@ public class GachaEngine {
     @Transactional
     private void updateInventory(String userCode, Item item) {
         Optional<UserInventory> existing = inventoryDao.findByUserCodeAndItemId(userCode, item.getId());
-        
+
         if (existing.isPresent()) {
             UserInventory inventory = existing.get();
             inventory.setQuantity(inventory.getQuantity() + 1);
@@ -441,7 +441,8 @@ public class GachaEngine {
                 .lastGuaranteedItemId(profile.getLastGuaranteedItemId())
                 .lastFiveStarItemId(profile.getLastFiveStarItemId())
                 .softPityCounter(profile.getSoftPityCounter())
-                .updatedAt(profile.getUpdatedAt().toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDateTime())
+                .updatedAt(
+                        profile.getUpdatedAt().toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDateTime())
                 .build();
     }
 }

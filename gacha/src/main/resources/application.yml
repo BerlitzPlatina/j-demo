@@ -3,9 +3,9 @@ spring:
     name: gacha
 
   datasource:
-    url: jdbc:mysql://172.17.0.1:3306/gacha
+    url: jdbc:mysql://${MYSQL_HOST:host.docker.internal}:${MYSQL_PORT:3306}/gacha
     username: root
-    password: TvWS7iUUbVhlG85rO4On9zja
+    password: ${MYSQL_ROOT_PASSWORD:TvWS7iUUbVhlG85rO4On9zja}
 
   # The application owns its schema: migrations run before the EntityManagerFactory is built,
   # so ddl-auto=validate below is checking mappings against a schema that is already up to date.
@@ -35,7 +35,7 @@ spring:
 
 server:
   # 8080-8082 are taken by the standalone samples in this repo (orm-jpa, blaze, aop-log).
-  port: 8080
+  port: ${PORT_GACHA:8080}
 
 logging:
   level:

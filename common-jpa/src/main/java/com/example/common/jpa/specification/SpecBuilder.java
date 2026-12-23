@@ -1,4 +1,4 @@
-package com.example.erp.common.specification;
+package com.example.common.jpa.specification;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -14,10 +14,14 @@ import jakarta.persistence.criteria.Predicate;
 /**
  * Builds the {@code where} of a search out of optional filters.
  * <p>
- * The point is what it does with an absent value: a null - or a blank string, or an empty
- * collection - adds nothing at all, so the filter never reaches the SQL. Collecting the
- * conditions first also keeps nulls away from {@link Specification#allOf}, which answers
- * "Other specification must not be null" rather than skipping them, so a request that leaves
+ * The point is what it does with an absent value: a null - or a blank string,
+ * or an empty
+ * collection - adds nothing at all, so the filter never reaches the SQL.
+ * Collecting the
+ * conditions first also keeps nulls away from {@link Specification#allOf},
+ * which answers
+ * "Other specification must not be null" rather than skipping them, so a
+ * request that leaves
  * any filter out would otherwise fail with a 400.
  *
  * <pre>
@@ -42,8 +46,10 @@ public final class SpecBuilder<T> {
     }
 
     /**
-     * Adds a condition the builder does not model - a subquery, an or-group - written by hand.
-     * A null is ignored, so a feature helper can return null to mean "filter not requested"
+     * Adds a condition the builder does not model - a subquery, an or-group -
+     * written by hand.
+     * A null is ignored, so a feature helper can return null to mean "filter not
+     * requested"
      * just like the built-in ones.
      */
     public SpecBuilder<T> and(Specification<T> specification) {
@@ -71,7 +77,8 @@ public final class SpecBuilder<T> {
     }
 
     /**
-     * One search box spread over several columns: the row matches when any of them does.
+     * One search box spread over several columns: the row matches when any of them
+     * does.
      * <p>
      * For a keyword that also has to reach a related table, add the subquery with
      * {@link #and(Specification)} instead - see {@code ContactSpecifications}.
@@ -99,7 +106,8 @@ public final class SpecBuilder<T> {
     }
 
     /**
-     * A closed, half-open or open range, depending on which bounds the caller supplied; both
+     * A closed, half-open or open range, depending on which bounds the caller
+     * supplied; both
      * given bounds are inclusive.
      */
     public <V extends Comparable<? super V>> SpecBuilder<T> between(String attribute, V from, V to) {
@@ -119,8 +127,10 @@ public final class SpecBuilder<T> {
     }
 
     /**
-     * A day range over a timestamp column - the audit columns, typically. The caller thinks in
-     * whole days, so "to" is inclusive: it is compared as the start of the following day, which
+     * A day range over a timestamp column - the audit columns, typically. The
+     * caller thinks in
+     * whole days, so "to" is inclusive: it is compared as the start of the
+     * following day, which
      * is what keeps rows recorded during that day in the result.
      */
     public SpecBuilder<T> dayRange(String attribute, LocalDate from, LocalDate to) {

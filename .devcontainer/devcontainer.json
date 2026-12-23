@@ -6,11 +6,11 @@
       "version": "21-oracle",
       "jdkDistro": "oracle"
     },
-    "ghcr.io/devcontainers/features/python:1": {
+    "ghcr.io/devcontainers/features/python:1.8.2": {
       "version": "3.12"
     },
     "ghcr.io/devcontainers/features/azure-cli:1": {},
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4.1.4": {
       "moby": false
     },
     "ghcr.io/devcontainers/features/github-cli:1": {}
@@ -39,5 +39,9 @@
       "requireLocalPort": true
     }
   },
+  "runArgs": [
+    "--add-host=host.docker.internal:host-gateway"
+  ],
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y netcat-openbsd",
   "remoteUser": "vscode"
 }

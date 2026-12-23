@@ -2,9 +2,9 @@ package com.example.erp.contact.repository;
 
 import org.springframework.data.jpa.domain.Specification;
 
+import com.example.common.jpa.specification.SpecBuilder;
+import com.example.common.jpa.specification.Specs;
 import com.example.erp.common.constant.ErpConstants;
-import com.example.erp.common.specification.SpecBuilder;
-import com.example.erp.common.specification.Specs;
 import com.example.erp.contact.dto.ContactSearchRequest;
 import com.example.erp.contact.entity.Contact;
 import com.example.erp.organization.entity.Organization;
@@ -17,8 +17,10 @@ import jakarta.persistence.criteria.Root;
 /**
  * The {@code where} of the contact search.
  * <p>
- * Only the two conditions that reach the organizations table are written out here; everything
- * else is an ordinary optional filter, which {@link SpecBuilder} already knows how to drop
+ * Only the two conditions that reach the organizations table are written out
+ * here; everything
+ * else is an ordinary optional filter, which {@link SpecBuilder} already knows
+ * how to drop
  * when the request leaves it out.
  */
 public final class ContactSpecifications {
@@ -52,7 +54,8 @@ public final class ContactSpecifications {
     }
 
     /**
-     * One search box, spread over the columns a user actually types into - including the
+     * One search box, spread over the columns a user actually types into -
+     * including the
      * organization name, which is why this cannot be a plain
      * {@link SpecBuilder#likeAny(String, String...)}.
      */
@@ -75,7 +78,8 @@ public final class ContactSpecifications {
      *         where o.id = c.organization_id and lower(o.name) like ?)
      * </pre>
      * <p>
-     * Correlated on the plain {@code organizationId} column, so a contact with no organization
+     * Correlated on the plain {@code organizationId} column, so a contact with no
+     * organization
      * simply fails the condition instead of needing an outer join.
      */
     private static Predicate organizationNameExists(Root<Contact> root, CriteriaQuery<?> query,

@@ -2,14 +2,16 @@ package com.example.erp.tax.repository;
 
 import org.springframework.data.jpa.domain.Specification;
 
+import com.example.common.jpa.specification.SpecBuilder;
 import com.example.erp.common.constant.ErpConstants;
-import com.example.erp.common.specification.SpecBuilder;
 import com.example.erp.tax.dto.TaxSearchRequest;
 import com.example.erp.tax.entity.Tax;
 
 /**
- * The {@code where} of the tax search: optional filters only, so the whole class is the list
- * of which request field maps onto which column - {@link SpecBuilder} handles dropping the
+ * The {@code where} of the tax search: optional filters only, so the whole
+ * class is the list
+ * of which request field maps onto which column - {@link SpecBuilder} handles
+ * dropping the
  * ones the request left out.
  */
 public final class TaxSpecifications {
