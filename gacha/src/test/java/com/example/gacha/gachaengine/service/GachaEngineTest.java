@@ -26,6 +26,7 @@ import com.example.gacha.gachaconfig.repository.BannerRarityRateDao;
 import com.example.gacha.gachaengine.dto.PullRequest;
 import com.example.gacha.gachaengine.entity.UserProfile;
 import com.example.gacha.gachaengine.repository.PullHistoryDao;
+import com.example.gacha.gachaengine.repository.PullHistoryDao.RaritySummary;
 import com.example.gacha.gachaengine.repository.UserInventoryDao;
 import com.example.gacha.gachaengine.repository.UserProfileDao;
 import com.example.gacha.item.entity.Item;
@@ -104,7 +105,7 @@ class GachaEngineTest {
         String userCode = "test_user_001";
         Long bannerId = 1L;
         
-        when(historyDao.findByUserCodeAndBannerIdOrderByNewest(userCode, bannerId))
+        when(historyDao.summarizeByRarity(userCode, bannerId))
                 .thenReturn(List.of());
         
         when(profileDao.findByUserCodeAndBannerId(userCode, bannerId))
@@ -115,6 +116,29 @@ class GachaEngineTest {
         assertNotNull(stats);
         assertEquals(0, stats.getTotalPulls());
         assertEquals(0, stats.getTotalFiveStarPulls());
+    }
+
+    @Test
+    void statisticsAreBuiltFromTheRaritySummary() {
+        List<RaritySummary> summaries = List.of(new Summary(5, 1, 40L), new Summary(3, 9, 50L));
+        when(historyDao.summarizeByRarity("user001", 1L)).thenReturn(summaries);
+        when(historyDao.countByUserCodeAndBannerIdAndIdGreaterThan("user001", 1L, 40L)).thenReturn(4L);
+        when(profileDao.findByUserCodeAndBannerId("user001", 1L)).thenReturn(Optional.empty());
+
+        var stats = gachaEngine.calculateStatistics("user001", 1L);
+
+        assertEquals(10, stats.getTotalPulls());
+        assertEquals(1, stats.getTotalFiveStarPulls());
+        assertEquals(9, stats.getTotalThreeStarPulls());
+        assertEquals(40L, stats.getLastFiveStarPullId());
+        assertEquals(4, stats.getPullsSinceLast5Star());
+        // No 4-star yet: every pull counts towards it.
+        assertNull(stats.getLastFourStarPullId());
+        assertEquals(10, stats.getPullsSinceLast4Star());
+        assertEquals(0, new BigDecimal("10").compareTo(stats.getPercentageOf5Star()));
+    }
+
+    private record Summary(Integer getRarity, long getPulls, Long getLastPullId) implements RaritySummary {
     }
 
     @Test

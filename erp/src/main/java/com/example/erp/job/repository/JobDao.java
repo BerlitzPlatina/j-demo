@@ -20,6 +20,6 @@ public interface JobDao extends JpaRepository<Job, Long> {
 
     /** Pulls the lazy relation in with the row, so a detail response stays one query. */
     @Override
-    @EntityGraph(attributePaths = {"legalEntityId"})
+    @EntityGraph(attributePaths = "legalEntity")
     Optional<Job> findById(Long id);
 }

@@ -4,9 +4,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +29,9 @@ import com.example.gacha.gachaengine.entity.PullHistory;
 import com.example.gacha.gachaengine.entity.PullType;
 import com.example.gacha.gachaengine.entity.UserInventory;
 import com.example.gacha.gachaengine.entity.UserProfile;
+import com.example.gacha.gachaengine.mapper.PullHistoryMapper;
 import com.example.gacha.gachaengine.repository.PullHistoryDao;
+import com.example.gacha.gachaengine.repository.PullHistoryDao.RaritySummary;
 import com.example.gacha.gachaengine.repository.UserInventoryDao;
 import com.example.gacha.gachaengine.repository.UserProfileDao;
 import com.example.gacha.item.entity.Item;
@@ -170,7 +175,7 @@ public class GachaEngine {
         // Update inventory
         updateInventory(profile.getUserCode(), selectedItem);
 
-        return mapHistoryToResponse(history, selectedItem);
+        return PullHistoryMapper.toResponse(history, selectedItem);
     }
 
     /**
@@ -340,34 +345,19 @@ public class GachaEngine {
      * Calculate pull statistics for a user on a banner.
      */
     public PullStatisticsResponse calculateStatistics(String userCode, Long bannerId) {
-        List<PullHistory> allPulls = historyDao.findByUserCodeAndBannerIdOrderByNewest(userCode, bannerId);
+        Map<Integer, RaritySummary> byRarity = historyDao.summarizeByRarity(userCode, bannerId).stream()
+                .collect(Collectors.toMap(RaritySummary::getRarity, Function.identity()));
         Optional<UserProfile> profile = profileDao.findByUserCodeAndBannerId(userCode, bannerId);
 
-        int totalPulls = allPulls.size();
-        int fiveStarPulls = (int) allPulls.stream().filter(p -> p.getRarity() == RARITY_5_STAR).count();
-        int fourStarPulls = (int) allPulls.stream().filter(p -> p.getRarity() == RARITY_4_STAR).count();
-        int threeStarPulls = (int) allPulls.stream().filter(p -> p.getRarity() == RARITY_3_STAR).count();
+        int totalPulls = (int) byRarity.values().stream().mapToLong(RaritySummary::getPulls).sum();
+        int fiveStarPulls = pullsOf(byRarity, RARITY_5_STAR);
+        int fourStarPulls = pullsOf(byRarity, RARITY_4_STAR);
+        int threeStarPulls = pullsOf(byRarity, RARITY_3_STAR);
 
-        int pullsSinceLast5Star = 0;
-        int pullsSinceLast4Star = 0;
-        Long last5StarId = null;
-        Long last4StarId = null;
-
-        for (PullHistory pull : allPulls) {
-            if (pull.getRarity() == RARITY_5_STAR && last5StarId == null) {
-                last5StarId = pull.getId();
-                break;
-            }
-            pullsSinceLast5Star++;
-        }
-
-        for (PullHistory pull : allPulls) {
-            if (pull.getRarity() == RARITY_4_STAR && last4StarId == null) {
-                last4StarId = pull.getId();
-                break;
-            }
-            pullsSinceLast4Star++;
-        }
+        Long last5StarId = lastPullIdOf(byRarity, RARITY_5_STAR);
+        Long last4StarId = lastPullIdOf(byRarity, RARITY_4_STAR);
+        int pullsSinceLast5Star = pullsSince(userCode, bannerId, last5StarId, totalPulls);
+        int pullsSinceLast4Star = pullsSince(userCode, bannerId, last4StarId, totalPulls);
 
         BigDecimal percentOf5Star = totalPulls > 0
                 ? BigDecimal.valueOf(fiveStarPulls).divide(BigDecimal.valueOf(totalPulls), 4, RoundingMode.HALF_UP)
@@ -403,27 +393,20 @@ public class GachaEngine {
                 .build();
     }
 
-    /**
-     * Map PullHistory to PullResultResponse.
-     */
-    private PullResultResponse mapHistoryToResponse(PullHistory history, Item item) {
-        return PullResultResponse.builder()
-                .id(history.getId())
-                .code(history.getCode())
-                .userCode(history.getUserCode())
-                .bannerCode(history.getBannerCode())
-                .itemCode(history.getItemCode())
-                .itemName(item.getName())
-                .rarity(history.getRarity())
-                .itemImageUrl(item.getImageUrl())
-                .isFeatured(history.getIsFeatured())
-                .pullType(history.getPullType().toString())
-                .pityAtPull(history.getPityAtPull())
-                .guaranteedAtPull(history.getGuaranteedAtPull())
-                .softPityAtPull(history.getSoftPityAtPull())
-                .wasGuaranteed(history.getWasGuaranteed())
-                .pulledAt(history.getCreatedAt().toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDateTime())
-                .build();
+    private static int pullsOf(Map<Integer, RaritySummary> byRarity, int rarity) {
+        RaritySummary summary = byRarity.get(rarity);
+        return summary == null ? 0 : (int) summary.getPulls();
+    }
+
+    private static Long lastPullIdOf(Map<Integer, RaritySummary> byRarity, int rarity) {
+        RaritySummary summary = byRarity.get(rarity);
+        return summary == null ? null : summary.getLastPullId();
+    }
+
+    /** Pulls made after the given one; all of them when that rarity was never pulled. */
+    private int pullsSince(String userCode, Long bannerId, Long lastPullId, int totalPulls) {
+        return lastPullId == null ? totalPulls
+                : (int) historyDao.countByUserCodeAndBannerIdAndIdGreaterThan(userCode, bannerId, lastPullId);
     }
 
     /**

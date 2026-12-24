@@ -1,19 +1,29 @@
 ---
 paths:
-  - "**/*.java"
+  - "erp/**/*.java"
+  - "gacha/**/*.java"
+  - "common-jpa/**/*.java"
+  - "common-web/**/*.java"
 ---
 
 # JPA Query Standards
 
 ## Scope
 
-These rules apply to modules using Spring Data JPA.
+These rules apply to `erp`, `gacha`, and the shared libraries they use (`common-jpa`, `common-web`).
+
+Learning demo modules are out of scope.
 
 Do not introduce JPA into modules using other persistence technologies unless explicitly requested.
 
 ## Query Architecture
 
-Use Spring Data JPA Specification as the standard approach for dynamic entity search and filtering.
+Choose the approach by the number of optional filters:
+
+- One keyword over one column: a derived query such as `findByNameContainingIgnoreCase(String name, Pageable pageable)` is sufficient. This is what `scripts/gen-erp-module.sh` generates.
+- Two or more optional filters, or one keyword over several columns: use a Spring Data JPA Specification.
+
+When a derived-query search needs a second filter, move it to a Specification instead of adding another derived method.
 
 Separate query responsibilities into:
 
@@ -21,7 +31,7 @@ Separate query responsibilities into:
 - Specifications: constructs query predicates.
 - SpecBuilder: provides reusable fluent filter methods.
 - Specs: provides reusable Criteria API utilities.
-- Repository or DAO: executes queries.
+- DAO (`{Entity}Dao`): executes queries.
 - Service: coordinates query execution and response mapping.
 - Mapper: converts entities into response DTOs.
 
@@ -142,32 +152,37 @@ Use JOIN when required by the query semantics.
 
 Do not introduce unnecessary joins.
 
-Example:
+For a keyword over columns of the entity itself, use `SpecBuilder.likeAny` instead of a private method.
+
+Use `Specs.exists` for correlated EXISTS subqueries. Example adapted from `ContactSpecifications`:
 
 ```java
-private static Specification<Contact> keyword(String keyword) {
+private static Specification<Contact> organizationName(String keyword) {
     String pattern = Specs.pattern(keyword);
 
     if (pattern == null) {
         return null;
     }
 
-    return (root, query, cb) -> cb.or(
-            Specs.likeLower(
-                    cb, root.get("contactName"), pattern),
-            Specs.likeLower(
-                    cb, root.get("companyName"), pattern),
-            Specs.likeLower(
-                    cb, root.get("legalName"), pattern));
+    return (root, query, cb) -> Specs.exists(
+            query, cb, Organization.class,
+            (organization, builder) -> builder.and(
+                    builder.equal(
+                            organization.get("id"),
+                            root.get("organizationId")),
+                    Specs.likeLower(
+                            builder, organization.get("name"), pattern)));
 }
 ```
 
+Return `null` when the filter is absent. `SpecBuilder.and` ignores it.
+
 ## Repository Rules
 
-Repositories supporting dynamic searches should implement:
+Name repositories `{Entity}Dao`. Those supporting dynamic searches should implement:
 
 ```java
-public interface ContactRepository
+public interface ContactDao
         extends JpaRepository<Contact, Long>,
                 JpaSpecificationExecutor<Contact> {
 }
@@ -180,13 +195,33 @@ public interface ContactRepository
 
 ## Pagination and Sorting
 
-- Use `Pageable` for paginated searches.
+- Use `Pageable` for searches and for lists that can grow. See Non-paginated Lists for the exceptions.
 - Use an explicit sorting allowlist.
 - Reuse `PageableSupport.sanitize()` where available.
-- Enforce a reasonable maximum page size.
+- The maximum page size is 100, set by `spring.data.web.pageable.max-page-size` in each module's `application.yml`. It applies only to `Pageable` parameters; validate custom `limit` parameters explicitly.
 - Ensure deterministic sorting.
 - Verify pagination and count-query correctness when joins or subqueries are introduced.
 - Do not load all records into memory and paginate manually.
+
+## Non-paginated Lists
+
+Not every list needs pagination. Return `ApiResponse<List<T>>` without `Pageable` when the client needs the whole list and its size is bounded:
+
+- Option APIs that fill a dropdown, select, or filter.
+- Fixed or small reference data, such as statuses and types.
+- Children bounded by their parent, such as the rarity rates of a banner.
+- "Latest N" lists with a validated `limit`.
+
+Rules for option APIs:
+
+- Return a small DTO with only what the control needs, such as `id`, `code`, and `name`. Do not reuse the full response DTO.
+- Select only those columns with a projection instead of loading full entities.
+- Return only selectable records, such as active ones, when the entity has such a state.
+- Sort by a fixed, deterministic order, usually the display name and then `id`.
+- Use a separate endpoint, such as `GET /api/departments/options`. Do not add an "all records" switch to the paginated search.
+- If the table can grow large, accept a `keyword` and cap the result with a fixed limit instead of returning every row.
+
+Do not skip pagination for data that grows with usage, such as histories, transactions, and logs.
 
 ## Performance Rules
 
@@ -202,8 +237,14 @@ public interface ContactRepository
 ## Shared Query Infrastructure
 
 - Reuse shared query utilities across JPA modules.
-- Inspect `common-jpa` before introducing new query infrastructure.
-- Reuse existing `SpecBuilder`, `Specs`, `PageableSupport`, and `PageResponse` implementations where available.
+- Inspect the existing utilities before introducing new query infrastructure:
+
+| Utility | Location |
+|---|---|
+| `SpecBuilder`, `Specs` | `common-jpa`, package `com.example.common.jpa.specification` |
+| `PageResponse` | `common-web`, package `com.example.common.web.dto` |
+| `PageableSupport` | Each module, package `com.example.{module}.common.page` |
+
 - Keep shared query utilities independent of business entities.
 - Keep entity-specific Specifications inside their owning modules.
 - Do not create dependencies between unrelated business modules merely to reuse query utilities.

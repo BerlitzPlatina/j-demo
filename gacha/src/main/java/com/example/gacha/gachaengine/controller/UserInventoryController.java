@@ -1,13 +1,17 @@
 package com.example.gacha.gachaengine.controller;
 
-import java.util.List;
-
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.common.web.dto.ApiResponse;
+import com.example.common.web.dto.PageResponse;
+import com.example.gacha.common.constant.Constants;
 import com.example.gacha.gachaengine.dto.InventoryItemResponse;
 import com.example.gacha.gachaengine.service.UserInventoryService;
 
@@ -36,33 +40,37 @@ public class UserInventoryController {
      * Get user inventory.
      */
     @GetMapping("/{userCode}")
-    public ResponseEntity<List<InventoryItemResponse>> getInventory(@PathVariable String userCode) {
+    public ResponseEntity<ApiResponse<PageResponse<InventoryItemResponse>>> getInventory(@PathVariable String userCode,
+            @PageableDefault(size = Constants.DEFAULT_PAGE_SIZE, sort = {Constants.LAST_UPDATE_TIME, Constants.ID},
+                    direction = Sort.Direction.DESC) Pageable pageable) {
         log.info("Getting inventory for user: {}", userCode);
 
-        List<InventoryItemResponse> inventory = inventoryService.getInventory(userCode);
-        return ResponseEntity.ok(inventory);
+        PageResponse<InventoryItemResponse> inventory = inventoryService.getInventory(userCode, pageable);
+        return ResponseEntity.ok(ApiResponse.success(inventory));
     }
 
     /**
      * Get active user inventory.
      */
     @GetMapping("/{userCode}/active")
-    public ResponseEntity<List<InventoryItemResponse>> getActiveInventory(@PathVariable String userCode) {
+    public ResponseEntity<ApiResponse<PageResponse<InventoryItemResponse>>> getActiveInventory(@PathVariable String userCode,
+            @PageableDefault(size = Constants.DEFAULT_PAGE_SIZE, sort = {Constants.LAST_UPDATE_TIME, Constants.ID},
+                    direction = Sort.Direction.DESC) Pageable pageable) {
         log.info("Getting active inventory for user: {}", userCode);
 
-        List<InventoryItemResponse> inventory = inventoryService.getActiveInventory(userCode);
-        return ResponseEntity.ok(inventory);
+        PageResponse<InventoryItemResponse> inventory = inventoryService.getActiveInventory(userCode, pageable);
+        return ResponseEntity.ok(ApiResponse.success(inventory));
     }
 
     /**
      * Get specific inventory item.
      */
     @GetMapping("/{userCode}/item/{itemId}")
-    public ResponseEntity<InventoryItemResponse> getInventoryItem(@PathVariable String userCode,
+    public ResponseEntity<ApiResponse<InventoryItemResponse>> getInventoryItem(@PathVariable String userCode,
             @PathVariable Long itemId) {
         log.info("Getting inventory item {} for user: {}", itemId, userCode);
 
         InventoryItemResponse item = inventoryService.getInventoryItem(userCode, itemId);
-        return ResponseEntity.ok(item);
+        return ResponseEntity.ok(ApiResponse.success(item));
     }
 }

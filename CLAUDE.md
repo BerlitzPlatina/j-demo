@@ -8,13 +8,34 @@ The repository contains shared libraries, technology examples, infrastructure in
 
 Each module may have its own dependencies, configuration, architecture, and runtime requirements.
 
+# Module Map
+
+| Group | Modules | Notes |
+|---|---|---|
+| Business applications | `erp`, `gacha` | Main development focus. All rules in this file apply. |
+| Shared libraries | `common-web`, `common-jpa`, `common-security` | Changes affect the downstream modules listed below. |
+| Shared authentication | `gateway`, `keycloak` | Common authentication services for the project, under development. All rules in this file apply. |
+| Learning demos | All other modules | Personal learning projects. |
+
+Shared library consumers:
+
+- `common-web` and `common-jpa`: `erp`, `gacha`, `blaze`, `orm-jpa`.
+- `common-security`: `keycloak`. Intended for every servlet service that needs authentication.
+
+Learning demos:
+
+- Do not use them as a reference for conventions in business applications.
+- Do not report or fix their deviations from these rules (hardcoded hosts, local credentials, duplicated code) unless requested.
+- Only touch them when requested, or when a shared library change breaks their build.
+
 # Development Environment
 
 - The project uses VS Code Dev Containers based on Ubuntu.
 - All development commands must be executed inside the Dev Container.
 - Do not assume commands are executed directly on the host machine.
 - The default development user is `vscode`.
-- Java 21 (Oracle JDK), Maven, and Python 3.12 are available.
+- Java 21 (Oracle JDK) and Python 3.12 are available.
+- Maven is not installed globally. Use the Maven Wrapper (`./mvnw`) from the repository root.
 - Docker-in-Docker is enabled.
 - Port 8080 is configured for VS Code port forwarding.
 - Do not assume all application modules use the same server port.
@@ -22,21 +43,29 @@ Each module may have its own dependencies, configuration, architecture, and runt
 
 # Technology Stack
 
-The repository uses various technologies, including:
+Business applications (`erp`, `gacha`):
 
 - Java 21
-- Spring Boot
-- Spring Security
+- Spring Boot 4.1.1 (Spring MVC, Validation)
 - Spring Data JPA
 - MySQL
-- PostgreSQL
-- Redis
-- Kafka
-- RabbitMQ
-- Keycloak
 - Liquibase
-- Maven
-- Docker
+- Lombok
+
+Shared authentication (`gateway`, `keycloak`):
+
+- Spring Cloud Gateway (`gateway`)
+- Spring Security with OAuth2 and Keycloak (`gateway`, `keycloak`)
+
+Learning demos also cover Redis, Kafka, RabbitMQ, Flyway, Blaze-Persistence, Spring AI, and Thymeleaf.
+
+Spring Boot versions differ between modules:
+
+- `erp`, `gacha`: 4.1.1.
+- `gateway`, `admin-client`, `spring-ai-openai`: 3.5.11.
+- All other modules, including the shared libraries: 4.1.0.
+
+Starter names and APIs differ between Spring Boot 3.x and 4.x. Check the module's parent version before adding dependencies or copying code between modules.
 
 Not all technologies are used by every module.
 
@@ -67,6 +96,7 @@ If the documentation is missing or outdated, inspect the available configuration
 - Do not use `localhost` to access external infrastructure.
 - Do not assume external Docker service names are resolvable.
 - Do not hardcode container IP addresses.
+- Exception: containers started inside Docker-in-Docker (such as the root `docker-compose.yml`) use `172.17.0.1`, because `host-gateway` resolves to the Dev Container there.
 - Verify DNS resolution and TCP connectivity before modifying connection settings.
 - For Kafka, verify that advertised listeners are reachable from the Dev Container.
 
@@ -76,7 +106,8 @@ If the documentation is missing or outdated, inspect the available configuration
 - Preserve existing environment variable naming conventions.
 - Inspect `application.yml`, `application.properties`, and profile-specific configuration files before making changes.
 - Inspect the repository's `.env` configuration when relevant.
-- Spring Boot does not automatically load `.env` files.
+- Spring Boot does not automatically load `.env` files. A module reads the root `.env` only if it declares it in `spring.config.import`.
+- `gacha` reads environment variables but does not import `.env`; export the variables before running it.
 - Verify how environment variables are loaded before starting or testing an application.
 - Do not assume all modules use the same Spring profile.
 - Never hardcode credentials or secrets.
@@ -102,25 +133,25 @@ If the documentation is missing or outdated, inspect the available configuration
 Compile a module and its dependencies:
 
 ```bash
-mvn compile -pl MODULE_NAME -am
+./mvnw compile -pl MODULE_NAME -am
 ```
 
 Test a module and its dependencies:
 
 ```bash
-mvn test -pl MODULE_NAME -am
+./mvnw test -pl MODULE_NAME -am
 ```
 
 Verify a module and its dependencies:
 
 ```bash
-mvn verify -pl MODULE_NAME -am
+./mvnw verify -pl MODULE_NAME -am
 ```
 
 Install a module and its dependencies:
 
 ```bash
-mvn install -pl MODULE_NAME -am
+./mvnw install -pl MODULE_NAME -am
 ```
 
 Replace `MODULE_NAME` with the actual Maven module path.
@@ -177,7 +208,7 @@ Check the execution environment:
 whoami
 pwd
 java -version
-mvn -version
+./mvnw -version
 python --version
 ```
 
@@ -225,6 +256,53 @@ Verify command availability before execution. Do not install missing tools witho
 - Do not duplicate query infrastructure across modules.
 - Inspect the target module's persistence technology
   before implementing queries.
+
+# Authentication Architecture
+
+- The Keycloak server (host infrastructure) issues tokens. The `keycloak` module is a Spring Boot service that uses it, not the server itself.
+- `gateway` is the single entry point. It rejects requests without a valid token, but it is not the security boundary.
+- Every service validates the token again: signature, issuer, expiry, and audience. Never trust a request because it came through the gateway.
+- Servlet services reuse `common-security`: import `ResourceServerSecurityConfig` explicitly and set `keycloak.audience` and `keycloak.public-paths` per service.
+- `gateway` is reactive (WebFlux) and has its own equivalent configuration. Do not add `common-security` to it. Keep the token checks on both sides consistent.
+- Check roles on controller methods with `@PreAuthorize`.
+- Configure Keycloak through `KEYCLOAK_ISSUER_URI`, `KEYCLOAK_AUDIENCE`, `KEYCLOAK_CLIENT_ID`, and `KEYCLOAK_CLIENT_SECRET`.
+
+Current status:
+
+- `erp` and `gacha` are not integrated yet: they have no security dependency and no gateway route. Do not add authentication to them unless requested.
+
+# API Response Standards
+
+Applies to REST APIs in `erp` and `gacha`:
+
+- Wrap every response in `ApiResponse` from `common-web`.
+- Return collections that can grow as `ApiResponse<PageResponse<T>>`.
+- Return `ApiResponse<List<T>>` without pagination when the list is bounded and needed whole, such as option APIs for dropdowns. See Non-paginated Lists in `.claude/rules/jpa-query.md`.
+- Return response DTOs, never JPA entities.
+- Report errors through the module's exception handler, which uses the same envelope.
+
+# Database Migrations
+
+- `erp` and `gacha` use Liquibase. Changelogs are in `src/main/resources/db/changelog`.
+- Do not edit a changeSet that has already been applied. Add a new one instead.
+- Register new changelog files in the module's master changelog.
+
+# ERP Tooling
+
+Prefer the existing tooling over writing boilerplate by hand:
+
+- `/erp-module` and `scripts/gen-erp-module.sh`: scaffold an ERP feature package.
+- `erp-migration` skill: write Liquibase schema changelogs and seed data.
+- `db-seed` skill: write development seed data for an existing table.
+
+# Known Deviations
+
+Existing code that does not follow these rules yet. Do not copy these patterns into new code, and fix them only when requested:
+
+- `erp` hardcodes its database host (`172.17.0.1`) and credentials in `application.yml`. Use `gacha` as the reference for host and port variables.
+- `PageableSupport` is duplicated in `erp` and `gacha`.
+- `gateway` and `keycloak` have different default realms and audiences (`demo`/`spring-api` and `school`/`school-web`), so a token accepted by one is rejected by the other unless the environment variables are set. The root `docker-compose.yml` sets both to `demo`/`spring-api`.
+- The `keycloak-api` route in the `gateway` configuration is commented out, so the `keycloak` service is not reachable through the gateway.
 
 # Troubleshooting
 

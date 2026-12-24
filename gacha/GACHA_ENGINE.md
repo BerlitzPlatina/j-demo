@@ -65,6 +65,10 @@ gachaengine/
 
 ## 📡 API Endpoints
 
+Mọi API trả về `ApiResponse`: `{ "code": 200, "message": "Success", "data": ... }`. Kiểu ghi ở `Response` bên dưới là nội dung của `data`.
+
+API trả về `PageResponse<T>` nhận `?page=0&size=10&sort=id,desc` (mặc định 10, tối đa 100 dòng/trang), dữ liệu nằm trong `data.content`.
+
 ### Gacha Pulls
 ```
 POST /api/gacha/pull
@@ -94,25 +98,25 @@ PUT /api/gacha/profile/{userCode}/{bannerCode}/reset
 ### Pull History
 ```
 GET /api/gacha/history/{userCode}/{bannerId}
-  Response: List<PullResultResponse> (newest first)
+  Response: PageResponse<PullResultResponse> (newest first)
   
 GET /api/gacha/history/{userCode}/{bannerId}/latest?limit=10
-  Response: List<PullResultResponse> (latest N pulls)
+  Response: List<PullResultResponse> (latest N pulls, limit 1-100)
   
 GET /api/gacha/history/{userCode}/all
-  Response: List<PullResultResponse> (all banners)
+  Response: PageResponse<PullResultResponse> (all banners)
   
 GET /api/gacha/history/{userCode}/rarity?minRarity=5
-  Response: List<PullResultResponse> (by rarity)
+  Response: PageResponse<PullResultResponse> (by rarity)
 ```
 
 ### Inventory
 ```
 GET /api/gacha/inventory/{userCode}
-  Response: List<InventoryItemResponse>
+  Response: PageResponse<InventoryItemResponse>
   
 GET /api/gacha/inventory/{userCode}/active
-  Response: List<InventoryItemResponse> (active only)
+  Response: PageResponse<InventoryItemResponse> (active only)
   
 GET /api/gacha/inventory/{userCode}/item/{itemId}
   Response: InventoryItemResponse

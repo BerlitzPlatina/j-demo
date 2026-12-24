@@ -31,34 +31,38 @@ curl -X POST http://localhost:8080/api/gacha/pull \
 **Response:**
 ```json
 {
-  "userCode": "player001",
-  "bannerCode": "limited_banner_v1",
-  "totalPulls": 1,
-  "results": [
-    {
-      "id": 1,
-      "code": "550e8400-e29b-41d4-a716-446655440000",
-      "itemCode": "raiden_shogun",
-      "itemName": "Raiden Shogun",
-      "rarity": 5,
-      "isFeatured": true,
-      "pullType": "SINGLE",
-      "pityAtPull": 45,
-      "guaranteedAtPull": 0,
-      "wasGuaranteed": false
+  "code": 200,
+  "message": "Success",
+  "data": {
+    "userCode": "player001",
+    "bannerCode": "limited_banner_v1",
+    "totalPulls": 1,
+    "results": [
+      {
+        "id": 1,
+        "code": "550e8400-e29b-41d4-a716-446655440000",
+        "itemCode": "raiden_shogun",
+        "itemName": "Raiden Shogun",
+        "rarity": 5,
+        "isFeatured": true,
+        "pullType": "SINGLE",
+        "pityAtPull": 45,
+        "guaranteedAtPull": 0,
+        "wasGuaranteed": false
+      }
+    ],
+    "statistics": {
+      "totalPulls": 1,
+      "totalFiveStarPulls": 1,
+      "currentPityCounter": 0,
+      "isGuaranteed": false
+    },
+    "userProfile": {
+      "totalPulls": 1,
+      "pityCounter": 0,
+      "guaranteedCounter": 0,
+      "isGuaranteed": false
     }
-  ],
-  "statistics": {
-    "totalPulls": 1,
-    "totalFiveStarPulls": 1,
-    "currentPityCounter": 0,
-    "isGuaranteed": false
-  },
-  "userProfile": {
-    "totalPulls": 1,
-    "pityCounter": 0,
-    "guaranteedCounter": 0,
-    "isGuaranteed": false
   }
 }
 ```
@@ -79,10 +83,10 @@ curl -X POST http://localhost:8080/api/gacha/pull \
 # Latest 20 pulls
 curl http://localhost:8080/api/gacha/history/player001/1/latest?limit=20
 
-# All pulls on a banner
-curl http://localhost:8080/api/gacha/history/player001/1
+# Pulls on a banner, paged
+curl "http://localhost:8080/api/gacha/history/player001/1?page=0&size=20"
 
-# All pulls across all banners
+# Pulls across all banners, paged
 curl http://localhost:8080/api/gacha/history/player001/all
 
 # Only 5-star pulls
@@ -101,7 +105,7 @@ curl http://localhost:8080/api/gacha/statistics/player001/1
 
 ### Get Inventory
 ```bash
-# All items
+# All items, paged
 curl http://localhost:8080/api/gacha/inventory/player001
 
 # Active items only

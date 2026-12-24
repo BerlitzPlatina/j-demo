@@ -1,13 +1,21 @@
 package com.example.gacha.gachaengine.service;
 
-import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.common.web.dto.PageResponse;
+import com.example.gacha.common.page.PageableSupport;
 import com.example.gacha.gachaengine.dto.InventoryItemResponse;
 import com.example.gacha.gachaengine.entity.UserInventory;
 import com.example.gacha.gachaengine.repository.UserInventoryDao;
+import com.example.gacha.item.entity.Item;
 import com.example.gacha.item.repository.ItemDao;
 import lombok.extern.slf4j.Slf4j;
 
@@ -19,6 +27,9 @@ import lombok.extern.slf4j.Slf4j;
 @Transactional(readOnly = true)
 public class UserInventoryService {
 
+    private static final Set<String> SORTABLE_FIELDS =
+            PageableSupport.sortableFields("itemCode", "quantity", "timesObtained");
+
     private final UserInventoryDao inventoryDao;
     private final ItemDao itemDao;
 
@@ -28,21 +39,18 @@ public class UserInventoryService {
     }
 
     /**
-     * Get user inventory (all items).
+     * Get one page of the user inventory (all items).
      */
-    public List<InventoryItemResponse> getInventory(String userCode) {
-        return inventoryDao.findByUserCodeOrderByNewest(userCode).stream()
-                .map(this::mapToResponse)
-                .toList();
+    public PageResponse<InventoryItemResponse> getInventory(String userCode, Pageable pageable) {
+        return toPage(inventoryDao.findByUserCode(userCode, PageableSupport.sanitize(pageable, SORTABLE_FIELDS)));
     }
 
     /**
-     * Get user inventory (active items only).
+     * Get one page of the user inventory (active items only).
      */
-    public List<InventoryItemResponse> getActiveInventory(String userCode) {
-        return inventoryDao.findActiveByUserCodeOrderByNewest(userCode).stream()
-                .map(this::mapToResponse)
-                .toList();
+    public PageResponse<InventoryItemResponse> getActiveInventory(String userCode, Pageable pageable) {
+        return toPage(inventoryDao.findByUserCodeAndActiveTrue(userCode,
+                PageableSupport.sanitize(pageable, SORTABLE_FIELDS)));
     }
 
     /**
@@ -50,7 +58,7 @@ public class UserInventoryService {
      */
     public InventoryItemResponse getInventoryItem(String userCode, Long itemId) {
         return inventoryDao.findByUserCodeAndItemId(userCode, itemId)
-                .map(this::mapToResponse)
+                .map(inventory -> mapToResponse(inventory, itemDao.findById(itemId).orElse(null)))
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Item not found in inventory: " + itemId));
     }
@@ -69,9 +77,18 @@ public class UserInventoryService {
         return inventoryDao.countItemTypesOwned(userCode);
     }
 
-    private InventoryItemResponse mapToResponse(UserInventory inventory) {
-        var item = itemDao.findById(inventory.getItemId())
-                .orElseThrow(() -> new IllegalArgumentException("Item not found: " + inventory.getItemId()));
+    /** Loads the items of the whole page in one query instead of one per row. */
+    private PageResponse<InventoryItemResponse> toPage(Page<UserInventory> page) {
+        Set<Long> itemIds = page.getContent().stream().map(UserInventory::getItemId).collect(Collectors.toSet());
+        Map<Long, Item> items = itemDao.findAllById(itemIds).stream()
+                .collect(Collectors.toMap(Item::getId, Function.identity()));
+        return PageResponse.from(page, inventory -> mapToResponse(inventory, items.get(inventory.getItemId())));
+    }
+
+    private InventoryItemResponse mapToResponse(UserInventory inventory, Item item) {
+        if (item == null) {
+            throw new IllegalArgumentException("Item not found: " + inventory.getItemId());
+        }
 
         return InventoryItemResponse.builder()
                 .id(inventory.getId())

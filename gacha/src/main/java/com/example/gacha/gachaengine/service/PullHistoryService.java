@@ -1,23 +1,36 @@
 package com.example.gacha.gachaengine.service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.common.web.dto.PageResponse;
+import com.example.gacha.common.page.PageableSupport;
 import com.example.gacha.gachaengine.dto.PullResultResponse;
 import com.example.gacha.gachaengine.entity.PullHistory;
+import com.example.gacha.gachaengine.mapper.PullHistoryMapper;
 import com.example.gacha.gachaengine.repository.PullHistoryDao;
+import com.example.gacha.item.entity.Item;
 import com.example.gacha.item.repository.ItemDao;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * Pull history management service.
  */
-@Slf4j
 @Service
 @Transactional(readOnly = true)
 public class PullHistoryService {
+
+    /** Same ceiling as {@code spring.data.web.pageable.max-page-size}, which a plain limit bypasses. */
+    static final int MAX_LATEST = 100;
+
+    private static final Set<String> SORTABLE_FIELDS = PageableSupport.sortableFields("rarity");
 
     private final PullHistoryDao historyDao;
     private final ItemDao itemDao;
@@ -28,30 +41,31 @@ public class PullHistoryService {
     }
 
     /**
-     * Get all pull history for a user on a banner.
+     * Get one page of a user's pulls on a banner.
      */
-    public List<PullResultResponse> getPullHistory(String userCode, Long bannerId) {
-        return historyDao.findByUserCodeAndBannerIdOrderByNewest(userCode, bannerId).stream()
-                .map(this::mapToResponse)
-                .toList();
+    public PageResponse<PullResultResponse> getPullHistory(String userCode, Long bannerId, Pageable pageable) {
+        return toPage(historyDao.findByUserCodeAndBannerId(userCode, bannerId,
+                PageableSupport.sanitize(pageable, SORTABLE_FIELDS)));
     }
 
     /**
-     * Get latest pulls for a user.
+     * Get the latest pulls of a user on a banner, newest first.
+     *
+     * @throws IllegalArgumentException if the limit is not between 1 and {@link #MAX_LATEST}
      */
     public List<PullResultResponse> getLatestPulls(String userCode, Long bannerId, int limit) {
-        return historyDao.findLatestByUserCodeAndBannerId(userCode, bannerId, limit).stream()
-                .map(this::mapToResponse)
-                .toList();
+        if (limit < 1 || limit > MAX_LATEST) {
+            throw new IllegalArgumentException("limit: must be between 1 and " + MAX_LATEST);
+        }
+        return toResponses(historyDao.findLatestByUserCodeAndBannerId(userCode, bannerId, limit));
     }
 
     /**
-     * Get all pulls of a specific rarity or higher.
+     * Get one page of a user's pulls of a specific rarity or higher.
      */
-    public List<PullResultResponse> getPullsByRarity(String userCode, Integer minRarity) {
-        return historyDao.findByUserCodeAndRarityGreaterOrEqual(userCode, minRarity).stream()
-                .map(this::mapToResponse)
-                .toList();
+    public PageResponse<PullResultResponse> getPullsByRarity(String userCode, Integer minRarity, Pageable pageable) {
+        return toPage(historyDao.findByUserCodeAndRarityGreaterThanEqual(userCode, minRarity,
+                PageableSupport.sanitize(pageable, SORTABLE_FIELDS)));
     }
 
     /**
@@ -69,34 +83,27 @@ public class PullHistoryService {
     }
 
     /**
-     * Get pull history for a user across all banners.
+     * Get one page of a user's pulls across all banners.
      */
-    public List<PullResultResponse> getUserPullHistory(String userCode) {
-        return historyDao.findByUserCodeOrderByNewest(userCode).stream()
-                .map(this::mapToResponse)
-                .toList();
+    public PageResponse<PullResultResponse> getUserPullHistory(String userCode, Pageable pageable) {
+        return toPage(historyDao.findByUserCode(userCode, PageableSupport.sanitize(pageable, SORTABLE_FIELDS)));
     }
 
-    private PullResultResponse mapToResponse(PullHistory history) {
-        var item = itemDao.findById(history.getItemId())
-                .orElseThrow(() -> new IllegalArgumentException("Item not found: " + history.getItemId()));
+    private PageResponse<PullResultResponse> toPage(Page<PullHistory> page) {
+        return PageResponse.of(page, toResponses(page.getContent()));
+    }
 
-        return PullResultResponse.builder()
-                .id(history.getId())
-                .code(history.getCode())
-                .userCode(history.getUserCode())
-                .bannerCode(history.getBannerCode())
-                .itemCode(history.getItemCode())
-                .itemName(item.getName())
-                .rarity(history.getRarity())
-                .itemImageUrl(item.getImageUrl())
-                .isFeatured(history.getIsFeatured())
-                .pullType(history.getPullType().toString())
-                .pityAtPull(history.getPityAtPull())
-                .guaranteedAtPull(history.getGuaranteedAtPull())
-                .softPityAtPull(history.getSoftPityAtPull())
-                .wasGuaranteed(history.getWasGuaranteed())
-                .pulledAt(history.getCreatedAt().toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDateTime())
-                .build();
+    /** Loads the items of all rows in one query instead of one per row. */
+    private List<PullResultResponse> toResponses(List<PullHistory> pulls) {
+        Set<Long> itemIds = pulls.stream().map(PullHistory::getItemId).collect(Collectors.toSet());
+        Map<Long, Item> items = itemDao.findAllById(itemIds).stream()
+                .collect(Collectors.toMap(Item::getId, Function.identity()));
+        return pulls.stream().map(pull -> {
+            Item item = items.get(pull.getItemId());
+            if (item == null) {
+                throw new IllegalArgumentException("Item not found: " + pull.getItemId());
+            }
+            return PullHistoryMapper.toResponse(pull, item);
+        }).toList();
     }
 }

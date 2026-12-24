@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.common.web.dto.ApiResponse;
 import com.example.gacha.gachaengine.dto.UserProfileResponse;
 import com.example.gacha.gachaengine.service.UserProfileService;
 
@@ -34,10 +35,10 @@ public class UserProfileController {
      * Get all user profiles across all banners.
      */
     @GetMapping("/{userCode}")
-    public ResponseEntity<List<UserProfileResponse>> getUserProfiles(@PathVariable String userCode) {
+    public ResponseEntity<ApiResponse<List<UserProfileResponse>>> getUserProfiles(@PathVariable String userCode) {
         log.info("Getting all profiles for user: {}", userCode);
 
         List<UserProfileResponse> profiles = profileService.getUserProfiles(userCode);
-        return ResponseEntity.ok(profiles);
+        return ResponseEntity.ok(ApiResponse.success(profiles));
     }
 }
